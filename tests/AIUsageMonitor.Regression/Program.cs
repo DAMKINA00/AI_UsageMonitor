@@ -72,6 +72,7 @@ internal static partial class Program
         Run("Character dialogue rules", TestDialogue);
         Run("Taskbar usage layout and quota states", TestTaskbarWidget);
         Run("Transparent account platforms and bounded roaming", TestPlatformLayout);
+        Run("Hosted activity avatar layout and account transitions", TestActivityAvatars);
         Run("Confirmed full recovery announcement once per cycle", TestResetAnnouncement);
         Run("Idle roaming and rare low-quota naps", TestMascotBehavior);
         Run("Per-character selection, migration and restore", TestCharacterSelection);

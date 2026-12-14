@@ -47,5 +47,6 @@
     <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
    </ItemsControl>
   </ScrollViewer>
+  <ui:ActivityCharacters x:Name="ActivityLayer" Grid.RowSpan="2" Panel.ZIndex="1" Visibility="Collapsed" ClipToBounds="True"/>
  </Grid>
 </Window>

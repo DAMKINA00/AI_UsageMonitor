@@ -25,6 +25,8 @@ public sealed class AccountUsageSlot : INotifyPropertyChanged
     public string? Plan { get; init; }
     public bool IsEmpty { get; init; }
     public bool HasRefreshError { get; init; }
+    public int RunningWorkers { get; init; }
+    public IReadOnlyList<HostedRole> RunningRoles { get; init; } = [];
 
     StatusChip? _freshness;
 
@@ -66,7 +68,7 @@ public sealed class AccountUsageSlot : INotifyPropertyChanged
             Role, Account, Plan, Usage?.Label, Usage?.ResetTextAt(DateTimeOffset.Now), Warning != null ? "⚠ " + Warning : null, Status,
             Freshness is { AsOf: not null } f ? f.ToolTipText : null,
         }.Where(x => !string.IsNullOrWhiteSpace(x)));
-    public string Signature => $"{Role}|{Id}|{Provider}|{Account}|{Plan}|{IsEmpty}|{Usage?.Label}|{Usage?.Value}|{Usage?.IsResetPending}|{Usage?.ResetsAt?.UtcTicks}|{Status}|{HasRefreshError}|{Warning}|{Disabled}|{Draggable}";
+    public string Signature => $"{Role}|{Id}|{Provider}|{Account}|{Plan}|{IsEmpty}|{Usage?.Label}|{Usage?.Value}|{Usage?.IsResetPending}|{Usage?.ResetsAt?.UtcTicks}|{Status}|{HasRefreshError}|{Warning}|{Disabled}|{Draggable}|{RunningWorkers}|{string.Join(',', RunningRoles)}";
 
     public event PropertyChangedEventHandler? PropertyChanged;
 

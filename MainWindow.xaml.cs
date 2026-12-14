@@ -16,7 +16,11 @@ public partial class MainWindow : Window
     public const double DefaultWidth = 584, DefaultHeight = 280;
     public const double MinWindowWidth = 292, MinWindowHeight = 280;
     public const double PlatformWidth = 146;
+    public const double HostedHeight = 134;
     readonly MainViewModel _vm;
+    readonly bool _hostedActivity;
+    AccountUsageSlot[] _activitySlots = [];
+    bool _activityLayoutQueued;
     readonly DispatcherTimer _walkTimer;
     readonly DispatcherTimer _dockTimer;
     const double CharacterStageWidth = 144, CharacterStageHeight = 178;
@@ -70,6 +74,7 @@ public partial class MainWindow : Window
         set
         {
             _askEnabled = value;
+            ActivityLayer.AskEnabled = value;
             foreach (var stage in Stages) stage.Cursor = value ? Cursors.Hand : null;
         }
     }
@@ -86,6 +91,8 @@ public partial class MainWindow : Window
 
     public Rect CharacterAnchor(string id)
     {
+        if (_hostedActivity && ActivityLayer.Anchor(id) is { } mini)
+            return ScreenRect(mini, new Rect(mini.RenderSize));
         int index = CharacterSelection.All.ToList().IndexOf(id);
         if (!CanSpeak || index < 0) return Rect.Empty;
         var stage = Stages[index];
@@ -126,15 +133,23 @@ public partial class MainWindow : Window
         return true;
     }
 
-    public MainWindow(MainViewModel vm, AppSettings settings, Action<AppSettings>? saveSettings = null)
+    public MainWindow(MainViewModel vm, AppSettings settings, Action<AppSettings>? saveSettings = null, bool hostedActivity = false)
     {
+        _hostedActivity = hostedActivity;
         InitializeComponent();
         _vm = vm;
         DataContext = vm;
         Width = DefaultWidth;
-        Height = DefaultHeight;
+        Height = hostedActivity ? HostedHeight : DefaultHeight;
         MinWidth = MinWindowWidth;
-        MinHeight = MinWindowHeight;
+        MinHeight = Height;
+        if (_hostedActivity)
+        {
+            CharacterField.Visibility = Visibility.Collapsed;
+            Root.RowDefinitions[0].Height = new GridLength(HostedHeight - 100);
+            ActivityLayer.AvatarClicked += (id, element) => CharacterClicked?.Invoke(id, ScreenRect(element, new Rect(element.RenderSize)));
+            PlatformScroll.ScrollChanged += (_, _) => QueueActivityLayout();
+        }
         ApplyTopmost(settings.Topmost);
         ApplyCharacters(settings.EnabledCharacters);
         foreach (var stage in Stages) stage.ExternalWalking = true;
@@ -156,9 +171,9 @@ public partial class MainWindow : Window
             _positioned = true;
             DockToTaskbar();
         };
-        IsVisibleChanged += (_, _) => { UpdateStages(); if (!IsVisible) SetAccountsOpen(false); else DockToTaskbar(); };
+        IsVisibleChanged += (_, _) => { UpdateStages(); if (!IsVisible) SetAccountsOpen(false); else DockToTaskbar(); QueueActivityLayout(); };
         StateChanged += (_, _) => { UpdateStages(); if (WindowState == WindowState.Minimized) SetAccountsOpen(false); };
-        SizeChanged += (_, _) => AdvanceCharacters(0);
+        SizeChanged += (_, _) => { AdvanceCharacters(0); QueueActivityLayout(); };
         LocationChanged += (_, _) => QueueDock();
         Accounts.CloseRequested += () => SetAccountsOpen(false);
         Closed += (_, _) =>
@@ -166,6 +181,7 @@ public partial class MainWindow : Window
             _vm.PropertyChanged -= ViewModelChanged;
             _walkTimer.Stop(); _dockTimer.Stop();
             foreach (var stage in Stages) stage.SetActive(false);
+            ActivityLayer.Clear();
             _accountsFlyout?.Close();
         };
         RefreshPlatforms();
@@ -188,6 +204,36 @@ public partial class MainWindow : Window
         }
         // 같은 구성이면 보이는 칸을 유지하되, 교체된 카드의 새 조회 상태(기준 시각)는 옮긴다.
         else if (PlatformItems.ItemsSource is AccountUsageSlot[] shown) RefreshShownSlots(shown, slots);
+        if (_hostedActivity)
+        {
+            _activitySlots = slots;
+            QueueActivityLayout();
+        }
+    }
+
+    void QueueActivityLayout()
+    {
+        if (!_hostedActivity || _activityLayoutQueued) return;
+        _activityLayoutQueued = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            _activityLayoutQueued = false;
+            if (!CharactersShown || !CanSpeak)
+            {
+                ActivityLayer.Clear();
+                return;
+            }
+            if (!ActivityLayer.IsLoaded || ActivityLayer.ActualWidth <= 0) return;
+            var cards = new List<ActivityCharacters.Card>();
+            for (int i = 0; i < _activitySlots.Length; i++)
+            {
+                var slot = _activitySlots[i];
+                if (slot.RunningRoles.Count == 0 || PlatformItems.ItemContainerGenerator.ContainerFromIndex(i) is not FrameworkElement item) continue;
+                var origin = item.TranslatePoint(new Point(1, 0), ActivityLayer);
+                cards.Add(new ActivityCharacters.Card(slot, origin));
+            }
+            ActivityLayer.Update(cards);
+        }));
     }
 
     /// <summary>Same layout: carries each newer slot's freshness into the slot already on screen (matched by position and id).</summary>
@@ -197,11 +243,11 @@ public partial class MainWindow : Window
             if (shown[i].Id == newer[i].Id) shown[i].RefreshFrom(newer[i]);
     }
 
-    public static Rect DockBounds(Rect area, int platformCount, double inset = 0)
+    public static Rect DockBounds(Rect area, int platformCount, double inset = 0, double contentHeight = DefaultHeight)
     {
         var width = Math.Min(Math.Max(1, area.Width - 12), Math.Max(4, platformCount) * PlatformWidth);
         bool overflow = platformCount * PlatformWidth > width;
-        var height = Math.Min(area.Height, DefaultHeight + (overflow ? SystemParameters.HorizontalScrollBarHeight : 0));
+        var height = Math.Min(area.Height, contentHeight + (overflow ? SystemParameters.HorizontalScrollBarHeight : 0));
         return new Rect(Math.Max(area.Left, area.Right - width - 6), Math.Max(area.Top, area.Bottom - height - Math.Max(0, inset)), width, height);
     }
 
@@ -228,7 +274,7 @@ public partial class MainWindow : Window
     void DockToTaskbar()
     {
         if (!_positioned || WindowState != WindowState.Normal) return;
-        var bounds = DockBounds(CurrentWorkArea(), _platformCount, _taskbarInset);
+        var bounds = DockBounds(CurrentWorkArea(), _platformCount, _taskbarInset, _hostedActivity ? HostedHeight : DefaultHeight);
         MinWidth = Math.Min(MinWindowWidth, bounds.Width);
         MinHeight = Math.Min(MinWindowHeight, bounds.Height);
         if (Math.Abs(Width - bounds.Width) > 0.1) Width = bounds.Width;
@@ -362,6 +408,17 @@ public partial class MainWindow : Window
     public void ApplyCharacters(IEnumerable<string> characters)
     {
         _characters = CharacterSelection.Normalize(characters);
+        if (_hostedActivity)
+        {
+            foreach (var stage in Stages)
+            {
+                stage.Visibility = Visibility.Collapsed;
+                stage.ReleaseArt();
+            }
+            ActivityLayer.Visibility = CharactersShown ? Visibility.Visible : Visibility.Collapsed;
+            QueueActivityLayout();
+            return;
+        }
         _characterLayoutDirty = true;
         var stages = Stages;
         for (int i = 0; i < stages.Length; i++)

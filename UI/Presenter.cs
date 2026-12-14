@@ -876,6 +876,8 @@ public static class Presenter
         return new AccountUsageSlot
         {
             Role = a.IsDefault ? "기본 계정" : "계정", Id = a.Id, Provider = card.Name, Account = a.Label, Draggable = false,
+            RunningWorkers = a.RunningWorkers,
+            RunningRoles = a.RunningRoles ?? Enumerable.Range(0, Math.Min(a.RunningWorkers, 5)).Select(i => new HostedRole($"{a.Id}:{i}", false)).ToArray(),
             Usage = HostedDisplayUsage(usage?.Windows ?? [], now).FirstOrDefault(),
             Freshness = HostedStatus(a), Disabled = !a.Enabled, HasRefreshError = a.Error != null,
             Status = string.Join('\n', new[]

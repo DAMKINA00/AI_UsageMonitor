@@ -5,6 +5,7 @@ namespace AIUsageMonitor.Core;
 
 /// <summary>One usage window as ChatterBox sends it (used percent, reset time).</summary>
 public sealed record HostedWindow(double UsedPercent, DateTimeOffset? ResetsAt);
+public sealed record HostedRole(string Id, bool Master);
 
 /// <summary>
 /// One ChatterBox CLI account: id, label, enabled (assignment) and sign-in state, and the reading stored with
@@ -12,7 +13,8 @@ public sealed record HostedWindow(double UsedPercent, DateTimeOffset? ResetsAt);
 /// </summary>
 public sealed record HostedAccount(
     string Id, string Provider, string Label, bool Enabled, bool IsDefault, string AuthStatus, int RunningWorkers,
-    DateTimeOffset? CheckedAt, string? Error, HostedWindow? FiveHour, HostedWindow? Weekly, HostedWindow? Monthly);
+    DateTimeOffset? CheckedAt, string? Error, HostedWindow? FiveHour, HostedWindow? Weekly, HostedWindow? Monthly,
+    IReadOnlyList<HostedRole>? RunningRoles = null);
 
 public sealed record HostedDeepSeek(string State, string Balance, string? Error);
 
@@ -36,6 +38,9 @@ public static partial class ChatterBoxAccounts
 
     [GeneratedRegex(@"^(claude|gpt|gemini|grok)-([1-9]|10)$")]
     private static partial Regex AccountIdPattern();
+
+    [GeneratedRegex(@"^[a-z0-9:-]{1,48}$")]
+    private static partial Regex RoleIdPattern();
 
     public static bool TryParse(JsonElement value, out HostedAccountsSnapshot snapshot, out string error)
     {
@@ -102,9 +107,22 @@ public static partial class ChatterBoxAccounts
         account = new HostedAccount(id, provider, label, Bool(row, "enabled", true), Bool(row, "isDefault", false),
             Text(row, "authStatus", 20) ?? "unknown",
             row.TryGetProperty("runningWorkers", out var w) && w.ValueKind == JsonValueKind.Number ? Math.Clamp(w.GetInt32(), 0, 99) : 0,
-            Time(row, "checkedAt"), Text(row, "error", 300), fiveHour, weekly, monthly);
+            Time(row, "checkedAt"), Text(row, "error", 300), fiveHour, weekly, monthly, Roles(row));
         error = "";
         return true;
+    }
+
+    static IReadOnlyList<HostedRole>? Roles(JsonElement row)
+    {
+        if (!row.TryGetProperty("runningRoles", out var roles) || roles.ValueKind != JsonValueKind.Array) return null;
+        var parsed = new List<HostedRole>();
+        foreach (var role in roles.EnumerateArray())
+        {
+            if (parsed.Count == 5) break;
+            if (role.ValueKind != JsonValueKind.Object || Text(role, "id", 49) is not { } id || !RoleIdPattern().IsMatch(id)) continue;
+            if (parsed.All(value => value.Id != id)) parsed.Add(new HostedRole(id, Bool(role, "master", false)));
+        }
+        return parsed;
     }
 
     static HostedWindow? Window(JsonElement windows, string name)

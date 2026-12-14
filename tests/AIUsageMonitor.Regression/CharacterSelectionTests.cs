@@ -226,17 +226,15 @@ internal static partial class Program
         var settings = new AppSettings();
         settings.SetCharacters(["claude", "gemini"]);
         using var tray = new Tray(settings, visible: false);
-        var items = (Dictionary<string, WinForms.ToolStripMenuItem>)PrivateField<Tray>("_characterItems").GetValue(tray)!;
-        Check("tray menu lists the six characters with the saved checks", items.Keys.SequenceEqual(CharacterSelection.All) &&
-            items.Where(p => p.Value.Checked).Select(p => p.Key).SequenceEqual(["claude", "gemini"]),
-            string.Join(",", items.Where(p => p.Value.Checked).Select(p => p.Key)));
-        var calls = new List<string>();
-        tray.CharacterChanged += (id, on) => calls.Add($"{id}:{on}");
-        items["orch"].PerformClick();
-        items["gemini"].PerformClick();
-        Check("clicking a character asks to flip only that one", calls.SequenceEqual(["orch:True", "gemini:False"]), string.Join(",", calls));
-        tray.SetCharacters(["orch", "claude"]);
-        Check("tray checks follow the applied selection", items.Where(p => p.Value.Checked).Select(p => p.Key).SequenceEqual(["orch", "claude"]), "checks");
+        var item = (WinForms.ToolStripMenuItem)PrivateField<Tray>("_characters").GetValue(tray)!;
+        Check("tray character display is one checked item without a submenu", item.Checked && !item.HasDropDownItems, item.Text);
+        var calls = new List<bool>();
+        tray.CharactersChanged += calls.Add;
+        item.PerformClick();
+        item.PerformClick();
+        tray.SetCharacters(false);
+        Check("the tray toggles all avatars and reflects status without sending another command",
+            calls.SequenceEqual([false, true]) && !item.Checked, string.Join(",", calls));
     }
 
     static void TestHostedCharacterCommand()

@@ -97,6 +97,51 @@ internal static partial class Program
         finally { window.Close(); }
     }
 
+    static void TestActivityAvatars()
+    {
+        var now = DateTimeOffset.Now;
+        var vm = PlatformViewModel(4);
+        HostedRole[] roles = [new("3:w1", false), new("3:orch", true), new("4:w1", false), new("5:w1", false), new("5:w2", false)];
+        void Update(string? account)
+        {
+            HostedAccount Row(string id) => new(id, "Codex", id, true, false, "authenticated", account == id ? 6 : 0,
+                now, null, null, new HostedWindow(10, now.AddDays(1)), null, account == id ? roles : []);
+            var card = Presenter.Hosted(PlatformCard("Codex", 4), [Row("gpt-2"), Row("gpt-3")], true);
+            vm.Update(vm.Claude!, card, vm.Grok, "");
+        }
+
+        Update("gpt-2");
+        var window = new MainWindow(vm, new AppSettings { ShowCharacters = true }, hostedActivity: true)
+            { Opacity = 0, ShowActivated = false, ShowInTaskbar = false, AllowClose = true };
+        try
+        {
+            window.Show();
+            PumpDisplay(2300);
+            var layer = FindNamed<ActivityCharacters>(window, "ActivityLayer");
+            Image[] Images() => layer.Children.OfType<Image>().OrderBy(Canvas.GetLeft).ToArray();
+            var before = Images();
+            Check("hosted monitor replaces the roaming characters with five non-overlapping avatars", before.Length == 5 &&
+                window.Stages.All(stage => !stage.IsVisible) && before.Zip(before.Skip(1)).All(pair => Canvas.GetLeft(pair.First) + pair.First.Width <= Canvas.GetLeft(pair.Second) + .1), $"avatars={before.Length}");
+            Check("master is the leftmost avatar and extra workers are counted", ReferenceEquals(before.FirstOrDefault(), layer.Anchor("orch")) &&
+                layer.Children.OfType<TextBlock>().SingleOrDefault()?.Text == "+1", "master and overflow");
+            var master = before.First();
+            var oldLeft = Canvas.GetLeft(master);
+            Update("gpt-3");
+            PumpDisplay(1600);
+            Check("account transfers retain the same avatar and land it on the next card", ReferenceEquals(master, layer.Anchor("orch")) &&
+                Math.Abs(Canvas.GetLeft(master) - oldLeft - MainWindow.PlatformWidth) < 2, $"shift={Canvas.GetLeft(master) - oldLeft:F1}");
+            RenderFixture(window, "activity-avatars");
+            Update(null);
+            PumpDisplay(2400);
+            Check("inactive avatars leave the screen", Images().Length == 0, $"avatars={Images().Length}");
+            window.ApplyCharacters([]);
+            Update("gpt-2");
+            PumpDisplay();
+            Check("the global Off setting suppresses activity avatars", Images().Length == 0 && !layer.IsVisible, "hidden");
+        }
+        finally { window.Close(); }
+    }
+
     static void TestAnnouncementPresentation()
     {
         var stage = new CharacterStage { Character = "claude" };

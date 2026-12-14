@@ -99,7 +99,7 @@ public partial class App : Application
         _vm = new MainViewModel();
         // Hosted: no usage or account queries of its own; ChatterBox pushes its accounts and usage.
         _monitor = new MonitorService(_settings) { UsageQueriesEnabled = !_hosted };
-        _window = new MainWindow(_vm, _settings);
+        _window = new MainWindow(_vm, _settings, hostedActivity: _hosted);
         Action<string, string, bool>? notification = _hosted ? _hostedProtocol!.Notification : null;
         _tray = new Tray(_settings, visible: !_hosted, notification: notification);
         _taskbar = new TaskbarWidget();
@@ -246,7 +246,6 @@ public partial class App : Application
         _tray.ExitRequested += ExitApp;
         _tray.TopmostChanged += SetTopmost;
         _tray.CharactersChanged += SetAllCharacters;
-        _tray.CharacterChanged += SetCharacter;
         _tray.StartupChanged += SetStartup;
         _tray.UsageAlertsChanged += SetUsageAlerts;
         _tray.ActivityAlertsChanged += SetActivityAlerts;
@@ -264,10 +263,9 @@ public partial class App : Application
 
     void HideMonitor() => _window.Hide();
 
-    /// <summary>예전 단일 스위치: 끄면 모두 숨기고, 켜면 마지막 선택(없으면 다섯 모두)을 되살린다.</summary>
     void SetAllCharacters(bool on)
     {
-        _settings.SetAllCharacters(on);
+        _settings.SetCharacters(on ? CharacterSelection.All : []);
         ApplyCharacterSelection();
     }
 
@@ -282,7 +280,7 @@ public partial class App : Application
     {
         _settings.Save();
         _window.ApplyCharacters(_settings.EnabledCharacters);
-        _tray.SetCharacters(_settings.EnabledCharacters);
+        _tray.SetCharacters(_settings.EnabledCharacters.Count > 0);
         EmitHostedState();
     }
 

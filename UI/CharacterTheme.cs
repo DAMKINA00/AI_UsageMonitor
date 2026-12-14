@@ -110,6 +110,7 @@ public sealed class CharacterTheme
 
     public static Uri StandingUri(string key, bool resting = false, int frame = 0) => PackUri(StandingPath(key, resting, frame));
     public static bool HasStanding(string key, bool resting = false, int frame = 0) => HasResource(StandingPath(key, resting, frame));
+    public static Uri? ActivityUri(string key) => HasResource($"Assets/Activity/{key}.png") ? PackUri($"Assets/Activity/{key}.png") : null;
     static string StandingPath(string key, bool resting, int frame) => !resting ? $"Assets/Standing/{key}.png"
         : frame == 0 ? $"Assets/Standing/Rest/{key}.png" : $"Assets/Standing/Rest/Frames/{key}-{frame}.png";
 
